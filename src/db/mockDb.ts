@@ -53,6 +53,16 @@ export class MockDatabase implements IDataRepository {
     receiptFooterMsg: '¡Gracias por su preferencia en Barbería "Josué"! Vuelva pronto. Válido para reclamos dentro de las 24 hrs.',
     currencySymbol: 'Bs.',
     defaultCommission: 35,
+    branchName: '',
+    openingHours: {
+      monday: { open: '09:00', close: '20:00', active: true },
+      tuesday: { open: '09:00', close: '20:00', active: true },
+      wednesday: { open: '09:00', close: '20:00', active: true },
+      thursday: { open: '09:00', close: '21:00', active: true },
+      friday: { open: '09:00', close: '21:00', active: true },
+      saturday: { open: '09:00', close: '19:00', active: true },
+      sunday: { open: '10:00', close: '16:00', active: true },
+    },
   };
   private tenants: Tenant[] = [];
   private branches: Branch[] = [];
@@ -110,8 +120,13 @@ export class MockDatabase implements IDataRepository {
             }
             return a;
           });
-          this.save();
         }
+
+        if (!this.companyInfo.openingHours && this.branches[0]?.openingHours) {
+          this.companyInfo.openingHours = this.branches[0].openingHours;
+        }
+        this.syncPrimaryBranchFromCompanyInfo();
+        this.save();
         return;
       } catch (e) {
         console.error('Error al cargar la Base de Datos simulada, reiniciando datos...', e);
@@ -187,10 +202,10 @@ export class MockDatabase implements IDataRepository {
       {
         id: branch1Id,
         tenantId,
-        name: 'Sucursal Central (La Paz)',
-        address: 'Av. 16 de Julio, El Prado, La Paz, Bolivia',
-        phone: '71523456',
-        openingHours: {
+        name: this.companyInfo.branchName?.trim() || this.companyInfo.name,
+        address: this.companyInfo.address,
+        phone: this.companyInfo.phone,
+        openingHours: this.companyInfo.openingHours || {
           monday: { open: '09:00', close: '20:00', active: true },
           tuesday: { open: '09:00', close: '20:00', active: true },
           wednesday: { open: '09:00', close: '20:00', active: true },
@@ -755,12 +770,32 @@ export class MockDatabase implements IDataRepository {
     return this.saleItems.filter(si => si.saleId === saleId);
   }
 
+  public getAllSaleItems(): SaleItem[] {
+    return this.saleItems;
+  }
+
+  public getInventoryTransactions(branchId?: string): InventoryTransaction[] {
+    return branchId
+      ? this.inventoryTransactions.filter(t => t.branchId === branchId)
+      : this.inventoryTransactions;
+  }
+
+  public getCashSessions(branchId?: string): CashSession[] {
+    return branchId
+      ? this.cashSessions.filter(s => s.branchId === branchId)
+      : this.cashSessions;
+  }
+
   public getActiveCashSession(branchId: string): CashSession | undefined {
     return this.cashSessions.find(s => s.branchId === branchId && s.status === 'open');
   }
 
   public getCashMovements(sessionId: string): CashMovement[] {
     return this.cashMovements.filter(m => m.sessionId === sessionId);
+  }
+
+  public getAllCashMovements(): CashMovement[] {
+    return this.cashMovements;
   }
 
   // --- MUTATION APIS (Simulates SQL INSERT/UPDATE/DELETE) ---
@@ -1170,6 +1205,26 @@ export class MockDatabase implements IDataRepository {
     this.save();
   }
 
+  private syncPrimaryBranchFromCompanyInfo(): void {
+    if (this.branches.length === 0) return;
+    const effectiveBranchName = (this.companyInfo.branchName || '').trim() || this.companyInfo.name;
+    const currentBranch = this.branches[0];
+    const effectiveHours =
+      this.companyInfo.openingHours || currentBranch.openingHours || currentBranch.horarioAtencion;
+
+    this.branches[0] = {
+      ...currentBranch,
+      name: effectiveBranchName,
+      nombre: effectiveBranchName,
+      address: this.companyInfo.address,
+      direccion: this.companyInfo.address,
+      phone: this.companyInfo.phone,
+      telefono: this.companyInfo.phone,
+      openingHours: effectiveHours,
+      horarioAtencion: effectiveHours,
+    };
+  }
+
   // Company / Institution Settings
   public getCompanyInfo(): CompanyInfo {
     return { ...this.companyInfo };
@@ -1180,7 +1235,9 @@ export class MockDatabase implements IDataRepository {
     // Synchronize tenant name
     if (updates.name && this.tenants.length > 0) {
       this.tenants[0].name = updates.name;
+      this.tenants[0].nombre = updates.name;
     }
+    this.syncPrimaryBranchFromCompanyInfo();
     this.save();
     return { ...this.companyInfo };
   }

@@ -33,6 +33,7 @@ import {
   LogOut,
   Lock,
   ShieldAlert,
+  FileBarChart2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -64,7 +65,15 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
     { id: 'clients', name: 'Clientes', icon: UserCheck },
     { id: 'reminders', name: 'Recordatorios WhatsApp', icon: MessageSquare },
     { id: 'settings', name: 'Parametrización', icon: Settings },
+    { id: 'reports', name: 'Reportes', icon: FileBarChart2 },
     { id: 'audit', name: 'Logs', icon: ShieldAlert },
+  ];
+
+  private readonly barberMenuItems = [
+    { id: 'dashboard', name: 'Dashboard', icon: TrendingUp },
+    { id: 'calendar', name: 'Agenda', icon: Calendar },
+    { id: 'pos', name: 'Caja', icon: DollarSign },
+    { id: 'reminders', name: 'Recordatorios WhatsApp', icon: MessageSquare },
   ];
 
   private readonly clientMenuItems = [
@@ -100,12 +109,12 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
   };
 
   private handleSwitchAuthenticatedRole = (): void => {
-    const { currentRole, setCurrentRole, isAdminAuthenticated } = this.app;
-    if (!isAdminAuthenticated) {
+    const { currentRole, setCurrentRole, isAdminAuthenticated, authenticatedRole } = this.app;
+    if (!isAdminAuthenticated || !authenticatedRole) {
       this.setState({ loginModalOpen: true });
       return;
     }
-    const nextRole = currentRole === 'client' ? 'admin' : 'client';
+    const nextRole = currentRole === 'client' ? authenticatedRole : 'client';
     setCurrentRole(nextRole);
     this.props.setActiveTab(nextRole === 'client' ? 'booking' : 'dashboard');
   };
@@ -122,11 +131,22 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
     return allItems.find(i => i.id === activeTab)?.name || activeTab;
   }
 
+  private getProfileInitials(displayName: string): string {
+    const words = displayName.trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    }
+    return displayName.slice(0, 2).toUpperCase() || 'AD';
+  }
+
   public render(): React.ReactNode {
     const { activeTab, setActiveTab, children } = this.props;
     const {
       currentRole,
       isAdminAuthenticated,
+      authenticatedRole,
+      authenticatedUsername,
+      authenticatedDisplayName,
       selectedBranchId,
       setSelectedBranchId,
       branches,
@@ -137,9 +157,20 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
     } = this.app;
     const { mobileMenuOpen, notificationsOpen, loginModalOpen, currentTime } = this.state;
 
-    const currentMenuItems = currentRole === 'client' ? this.clientMenuItems : this.adminMenuItems;
+    const currentMenuItems =
+      currentRole === 'client'
+        ? this.clientMenuItems
+        : currentRole === 'barber'
+        ? this.barberMenuItems
+        : this.adminMenuItems;
     const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0];
     const isDark = theme === 'dark';
+    const staffLabel = authenticatedDisplayName || (authenticatedRole === 'barber' ? 'Barbero' : 'Administrador');
+    const staffUsername = authenticatedUsername || 'adminbarber';
+    const staffInitials = this.getProfileInitials(staffLabel);
+    const panelReturnLabel = authenticatedRole === 'barber' ? 'Panel Barbero' : 'Panel Admin';
+    const activeViewLabel =
+      currentRole === 'client' ? 'Cliente' : currentRole === 'barber' ? 'Barbero' : 'Administración';
 
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#070E1A] text-slate-900 dark:text-slate-100 font-sans flex flex-col md:flex-row antialiased selection:bg-navy-800 selection:text-white dark:selection:bg-navy-500 transition-colors duration-200">
@@ -230,7 +261,7 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
                         Vista Activa
                       </span>
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100 uppercase truncate block">
-                        {currentRole === 'client' ? 'Cliente' : 'Administración'}
+                        {activeViewLabel}
                       </span>
                     </div>
                   </div>
@@ -239,29 +270,29 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
                     onClick={this.handleSwitchAuthenticatedRole}
                     className="px-2.5 py-1 text-[10px] bg-navy-50 dark:bg-navy-900/70 hover:bg-navy-100 dark:hover:bg-navy-800 text-navy-800 dark:text-navy-200 rounded border border-navy-200 dark:border-navy-600/60 font-bold tracking-wide cursor-pointer transition-all whitespace-nowrap shrink-0"
                   >
-                    {currentRole === 'client' ? 'Panel Admin' : 'Ver Cliente'}
+                    {currentRole === 'client' ? panelReturnLabel : 'Ver Cliente'}
                   </button>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-full bg-navy-800 dark:bg-navy-600 flex items-center justify-center font-bold text-white text-xs shrink-0">
-                      AD
+                      {staffInitials}
                     </div>
                     <div className="overflow-hidden">
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 block truncate">
-                        Administrador
+                        {staffLabel}
                       </span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate font-mono">
-                        adminbarber
+                        {staffUsername}
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={this.handleLogout}
-                    title="Cerrar sesión de administrador"
-                    aria-label="Cerrar sesión de administrador"
+                    title="Cerrar sesión"
+                    aria-label="Cerrar sesión"
                     className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/50 rounded-lg transition-colors cursor-pointer shrink-0"
                   >
                     <LogOut className="w-4 h-4" />
@@ -328,7 +359,7 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
                 onClick={this.handleSwitchAuthenticatedRole}
                 className="px-2.5 py-1.5 text-[10px] bg-navy-50 dark:bg-navy-900/70 text-navy-800 dark:text-navy-200 rounded-lg border border-navy-200 dark:border-navy-600/60 font-bold uppercase transition-all whitespace-nowrap cursor-pointer"
               >
-                {currentRole === 'client' ? 'Admin ⇆' : 'Cliente ⇆'}
+                {currentRole === 'client' ? (authenticatedRole === 'barber' ? 'Barbero ⇆' : 'Admin ⇆') : 'Cliente ⇆'}
               </button>
             ) : (
               <button
@@ -412,7 +443,7 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
                     className="w-full py-2.5 px-3 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
-                    <span>Cerrar Sesión Administrador</span>
+                    <span>Cerrar Sesión ({staffLabel})</span>
                   </button>
                 ) : (
                   <button
@@ -421,7 +452,7 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
                     className="w-full py-2.5 px-3 bg-navy-800 dark:bg-navy-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
-                    <span>Login Administrador</span>
+                    <span>Login</span>
                   </button>
                 )}
               </div>
@@ -434,7 +465,11 @@ export class Layout extends BaseAppComponent<LayoutProps, LayoutState> {
           {/* HEADER TOP */}
           <header className="hidden md:flex h-16 items-center justify-between px-8 bg-white/95 dark:bg-[#0D1A2D]/95 border-b border-slate-200 dark:border-[#1E3354] sticky top-0 backdrop-blur-md z-10 transition-colors duration-200">
             <div className="flex items-center gap-2.5">
-              <span className="text-sm font-bold text-slate-900 dark:text-white">{activeBranch?.name}</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
+                {activeBranch?.id === branches[0]?.id
+                  ? companyInfo.branchName?.trim() || companyInfo.name || activeBranch?.name
+                  : activeBranch?.name}
+              </span>
               <span className="text-slate-300 dark:text-slate-600">/</span>
               <span className="text-xs bg-navy-50 dark:bg-navy-900/70 border border-navy-200 dark:border-navy-700/60 px-2.5 py-0.5 rounded-md text-navy-800 dark:text-navy-200 font-semibold">
                 {this.getActiveTabLabel()}

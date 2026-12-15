@@ -40,13 +40,15 @@ export class AuditClientService {
       ? `Cliente (${params.actorHint})`
       : 'Cliente Público';
 
+    const rolUsuario = authManager.isAuthenticated() ? authManager.getRole() || 'admin' : 'client';
+
     return {
       id: Date.now(),
       logUuid: `local-${Math.random().toString(36).slice(2, 10)}`,
       fechaHora: now.toISOString(),
       fechaHoraLocal: now.toLocaleString('es-BO', { hour12: false }),
       usuario,
-      rolUsuario: authManager.isAuthenticated() ? 'admin' : 'client',
+      rolUsuario,
       origen: 'TRIGGER_DB',
       baseDatosOrigen: 'db_barberia',
       baseDatosDestino: 'db_barberia_logs',

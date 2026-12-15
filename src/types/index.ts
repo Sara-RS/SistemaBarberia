@@ -36,6 +36,10 @@ export interface InformacionEmpresa {
   receiptFooterMsg: string;
   currencySymbol: string;
   defaultCommission: number;
+  branchName?: string;
+  openingHours?: {
+    [key: string]: { open: string; close: string; active: boolean };
+  };
 }
 export type CompanyInfo = InformacionEmpresa;
 
@@ -285,6 +289,7 @@ export interface Producto {
   existenciaMinima?: number;
   categoria?: string;
   proveedorId?: string;
+  urlImagen?: string;
   activo?: boolean;
   creadoEn?: string;
 
@@ -298,6 +303,7 @@ export interface Producto {
   minStock?: number;
   category?: string;
   providerId?: string;
+  imageUrl?: string;
   active?: boolean;
   createdAt?: string;
 }

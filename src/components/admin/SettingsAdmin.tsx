@@ -16,10 +16,16 @@ import {
   Mail,
   MapPin,
   Percent,
+  Clock,
+  AlertCircle,
 } from 'lucide-react';
+
+type OpeningHourEntry = { open: string; close: string; active: boolean };
+type OpeningHoursMap = Record<string, OpeningHourEntry>;
 
 interface SettingsAdminState {
   name: string;
+  branchName: string;
   slogan: string;
   nitRuc: string;
   address: string;
@@ -29,7 +35,9 @@ interface SettingsAdminState {
   receiptFooterMsg: string;
   currencySymbol: string;
   defaultCommission: number;
+  openingHours: OpeningHoursMap;
   savedSuccess: boolean;
+  errorMsg: string;
 }
 
 export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
@@ -41,11 +49,33 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
     { id: 'vintage', label: 'Vintage Pole', url: 'https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=120&auto=format&fit=crop&q=80' },
   ];
 
+  private static readonly DEFAULT_OPENING_HOURS: OpeningHoursMap = {
+    monday: { open: '09:00', close: '20:00', active: true },
+    tuesday: { open: '09:00', close: '20:00', active: true },
+    wednesday: { open: '09:00', close: '20:00', active: true },
+    thursday: { open: '09:00', close: '21:00', active: true },
+    friday: { open: '09:00', close: '21:00', active: true },
+    saturday: { open: '09:00', close: '19:00', active: true },
+    sunday: { open: '10:00', close: '16:00', active: true },
+  };
+
+  private static readonly DAY_LABELS: Array<{ key: string; label: string }> = [
+    { key: 'monday', label: 'Lunes' },
+    { key: 'tuesday', label: 'Martes' },
+    { key: 'wednesday', label: 'Miércoles' },
+    { key: 'thursday', label: 'Jueves' },
+    { key: 'friday', label: 'Viernes' },
+    { key: 'saturday', label: 'Sábado' },
+    { key: 'sunday', label: 'Domingo' },
+  ];
+
   constructor(props: {}, context: AppContextProps) {
     super(props, context);
     const info = context?.companyInfo;
+    const primaryBranch = context?.branches?.[0];
     this.state = {
       name: info?.name || '',
+      branchName: info?.branchName || '',
       slogan: info?.slogan || '',
       nitRuc: info?.nitRuc || '',
       address: info?.address || '',
@@ -55,14 +85,21 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
       receiptFooterMsg: info?.receiptFooterMsg || '',
       currencySymbol: info?.currencySymbol || 'Bs.',
       defaultCommission: info?.defaultCommission || 35,
+      openingHours:
+        info?.openingHours ||
+        primaryBranch?.openingHours ||
+        SettingsAdmin.DEFAULT_OPENING_HOURS,
       savedSuccess: false,
+      errorMsg: '',
     };
   }
 
   public componentDidMount(): void {
     const info = this.app.companyInfo;
+    const primaryBranch = this.app.branches[0];
     this.setState({
       name: info.name || '',
+      branchName: info.branchName || '',
       slogan: info.slogan || '',
       nitRuc: info.nitRuc || '',
       address: info.address || '',
@@ -72,6 +109,10 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
       receiptFooterMsg: info.receiptFooterMsg || '',
       currencySymbol: info.currencySymbol || 'Bs.',
       defaultCommission: info.defaultCommission || 35,
+      openingHours:
+        info.openingHours ||
+        primaryBranch?.openingHours ||
+        SettingsAdmin.DEFAULT_OPENING_HOURS,
     });
   }
 
@@ -81,10 +122,30 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
     }
   }
 
+  private handleHourChange = (
+    dayKey: string,
+    field: 'open' | 'close' | 'active',
+    value: string | boolean
+  ): void => {
+    this.setState(prev => {
+      const currentDay = prev.openingHours[dayKey] || { open: '09:00', close: '20:00', active: true };
+      return {
+        openingHours: {
+          ...prev.openingHours,
+          [dayKey]: {
+            ...currentDay,
+            [field]: value,
+          },
+        },
+      };
+    });
+  };
+
   private handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
     const {
       name,
+      branchName,
       slogan,
       nitRuc,
       address,
@@ -94,15 +155,17 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
       receiptFooterMsg,
       currencySymbol,
       defaultCommission,
+      openingHours,
     } = this.state;
 
     if (!name.trim()) {
-      alert('El nombre de la barbería/institución es obligatorio.');
+      this.setState({ errorMsg: 'El nombre de la barbería/institución es obligatorio.' });
       return;
     }
 
     this.app.updateCompanyInfo({
       name: name.trim(),
+      branchName: branchName.trim(),
       slogan: slogan.trim(),
       nitRuc: nitRuc.trim(),
       address: address.trim(),
@@ -112,9 +175,10 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
       receiptFooterMsg: receiptFooterMsg.trim(),
       currencySymbol: currencySymbol.trim(),
       defaultCommission: Number(defaultCommission),
+      openingHours,
     });
 
-    this.setState({ savedSuccess: true });
+    this.setState({ savedSuccess: true, errorMsg: '' });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.setState({ savedSuccess: false }), 3500);
   };
@@ -122,6 +186,7 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
   public render(): React.ReactNode {
     const {
       name,
+      branchName,
       slogan,
       nitRuc,
       address,
@@ -131,7 +196,9 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
       receiptFooterMsg,
       currencySymbol,
       defaultCommission,
+      openingHours,
       savedSuccess,
+      errorMsg,
     } = this.state;
 
     return (
@@ -155,6 +222,13 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
           )}
         </div>
 
+        {errorMsg && (
+          <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs px-4 py-3 rounded-xl font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         <form onSubmit={this.handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] rounded-2xl p-6 shadow-sm space-y-5">
@@ -167,7 +241,7 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
                     Datos de la Institución / Empresa
                   </h3>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                    Información pública visible en reportes, recibos y cabeceras de pantalla.
+                    Información pública visible en la vista de clientes, sucursal, reportes, recibos y cabeceras.
                   </p>
                 </div>
               </div>
@@ -182,8 +256,21 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
                     required
                     placeholder='Ej. Barbería "Josué"'
                     value={name}
-                    onChange={(e) => this.setState({ name: e.target.value })}
+                    onChange={(e) => this.setState({ name: e.target.value, errorMsg: '' })}
                     className="w-full bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-xl p-3 text-slate-800 dark:text-white font-semibold placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-navy-600 dark:focus:border-navy-400 focus:bg-white dark:focus:bg-[#162B47] transition-all text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                    Nombre de Sucursal Pública (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Si se deja vacío, la sucursal mostrará el nombre de la barbería"
+                    value={branchName}
+                    onChange={(e) => this.setState({ branchName: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-xl p-2.5 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-navy-600 dark:focus:border-navy-400 focus:bg-white dark:focus:bg-[#162B47] transition-all"
                   />
                 </div>
 
@@ -321,6 +408,66 @@ export class SettingsAdmin extends BaseAppComponent<{}, SettingsAdminState> {
                     className="w-full bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-xl p-3 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-navy-600 dark:focus:border-navy-400 focus:bg-white dark:focus:bg-[#162B47] transition-all text-xs"
                   />
                 </div>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] rounded-2xl p-6 shadow-sm space-y-4">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 dark:border-[#1E3354]">
+                <div className="p-2 bg-navy-50 dark:bg-navy-900/70 text-navy-800 dark:text-navy-300 rounded-lg border border-navy-200 dark:border-navy-700/60">
+                  <Clock className="w-5 h-5 stroke-[2.2]" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 dark:text-white text-sm">
+                    Horarios de Atención de la Sucursal
+                  </h3>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                    Horarios mostrados en la vista de clientes y utilizados para disponibilidad.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                {SettingsAdmin.DAY_LABELS.map(({ key, label }) => {
+                  const dayConfig = openingHours[key] || { open: '09:00', close: '20:00', active: true };
+                  return (
+                    <div
+                      key={key}
+                      className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63]"
+                    >
+                      <label className="flex items-center gap-2.5 min-w-[110px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={dayConfig.active}
+                          onChange={(e) => this.handleHourChange(key, 'active', e.target.checked)}
+                          className="w-4 h-4 accent-navy-800 rounded cursor-pointer"
+                        />
+                        <span className="font-bold text-slate-800 dark:text-slate-100">{label}</span>
+                      </label>
+
+                      {dayConfig.active ? (
+                        <div className="flex items-center gap-2 font-mono">
+                          <input
+                            type="time"
+                            value={dayConfig.open}
+                            onChange={(e) => this.handleHourChange(key, 'open', e.target.value)}
+                            className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#243D63] rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-slate-100"
+                          />
+                          <span className="text-slate-400">-</span>
+                          <input
+                            type="time"
+                            value={dayConfig.close}
+                            onChange={(e) => this.handleHourChange(key, 'close', e.target.value)}
+                            className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#243D63] rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                          Cerrado
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

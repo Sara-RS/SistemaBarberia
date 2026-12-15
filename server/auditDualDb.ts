@@ -15,9 +15,13 @@ export interface ActorContext {
   userAgent: string;
 }
 
+export type StaffRole = 'admin' | 'barber';
+
 export interface VerifiedSession {
   username: string;
-  role: 'admin';
+  role: StaffRole;
+  displayName: string;
+  employeeId?: string;
   issuedAt: number;
   expiresAt: number;
 }
@@ -58,14 +62,34 @@ export interface AuditQueryFilters {
   offset?: number;
 }
 
+interface StaffAccountConfig {
+  username: string;
+  scryptHash: string;
+  role: StaffRole;
+  displayName: string;
+  employeeId: string;
+}
+
 /**
- * Servicio OOP para autenticación administrativa en servidor con tokens HMAC-SHA256
- * y verificación de contraseña mediante scrypt + timingSafeEqual.
+ * Servicio OOP para autenticación de personal (administración y barberos) en servidor
+ * con tokens HMAC-SHA256 y verificación de contraseña mediante scrypt + timingSafeEqual.
  */
 export class AdminAuthService {
   private static readonly DEFAULT_ADMIN_USERNAME = 'adminbarber';
   private static readonly DEFAULT_ADMIN_SCRYPT_HASH =
     '51d403f5fd19a744d376ea3cc5f56ab2:64d79353d704b55dd101fc4030550dab39d78bb6a490ebd740797651f30669d2876fc03746d39f05c2d077dc229b0ee761a149b762f885b19037c181a7df67e2';
+
+  private static readonly STAFF_ACCOUNTS: StaffAccountConfig[] = [
+    {
+      username: 'luismoralesbarber',
+      scryptHash:
+        '2a50f4923672684d130199deb93ffa41:324f0ba3378cf1cdbb6f75baa4dba7b26f60ef4d8559d1d068b1ca65becb8c135865c5ce124298f57a8865e18f93919455252fde9119d4f8899808b6fb90e73e',
+      role: 'barber',
+      displayName: 'Luis Morales',
+      employeeId: 'emp-luis',
+    },
+  ];
+
   private static readonly TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 horas
   private readonly sessionSecret: string;
 
@@ -74,20 +98,19 @@ export class AdminAuthService {
       (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
   }
 
-  private getExpectedUsername(): string {
+  private getExpectedAdminUsername(): string {
     return (process.env.ADMIN_USERNAME || '').trim() || AdminAuthService.DEFAULT_ADMIN_USERNAME;
   }
 
-  private verifyPassword(inputPassword: string): boolean {
-    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
-    if (envPassword) {
-      const a = Buffer.from(inputPassword, 'utf8');
-      const b = Buffer.from(envPassword, 'utf8');
-      if (a.length !== b.length) return false;
-      return crypto.timingSafeEqual(a, b);
-    }
+  private constantTimeStringEqual(aStr: string, bStr: string): boolean {
+    const a = Buffer.from(aStr, 'utf8');
+    const b = Buffer.from(bStr, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
 
-    const [saltHex, expectedHashHex] = AdminAuthService.DEFAULT_ADMIN_SCRYPT_HASH.split(':');
+  private verifyScryptHash(inputPassword: string, storedHash: string): boolean {
+    const [saltHex, expectedHashHex] = storedHash.split(':');
     if (!saltHex || !expectedHashHex) return false;
     const derived = crypto.scryptSync(inputPassword, saltHex, 64);
     const expected = Buffer.from(expectedHashHex, 'hex');
@@ -95,14 +118,24 @@ export class AdminAuthService {
     return crypto.timingSafeEqual(derived, expected);
   }
 
+  private verifyAdminPassword(inputPassword: string): boolean {
+    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+    if (envPassword) {
+      return this.constantTimeStringEqual(inputPassword, envPassword);
+    }
+    return this.verifyScryptHash(inputPassword, AdminAuthService.DEFAULT_ADMIN_SCRYPT_HASH);
+  }
+
   public authenticate(username: string, password: string): {
     success: boolean;
     token?: string;
     username?: string;
+    role?: StaffRole;
+    displayName?: string;
+    employeeId?: string;
     error?: string;
   } {
     const cleanUsername = (username || '').trim();
-    const expectedUsername = this.getExpectedUsername();
 
     if (!cleanUsername || !password) {
       return {
@@ -111,18 +144,47 @@ export class AdminAuthService {
       };
     }
 
-    const userBuf = Buffer.from(cleanUsername, 'utf8');
-    const expectedUserBuf = Buffer.from(expectedUsername, 'utf8');
-    const userMatches =
-      userBuf.length === expectedUserBuf.length && crypto.timingSafeEqual(userBuf, expectedUserBuf);
-
-    if (userMatches && this.verifyPassword(password)) {
-      const token = this.issueToken(cleanUsername);
+    const expectedAdminUsername = this.getExpectedAdminUsername();
+    if (
+      this.constantTimeStringEqual(cleanUsername, expectedAdminUsername) &&
+      this.verifyAdminPassword(password)
+    ) {
+      const token = this.issueToken({
+        username: cleanUsername,
+        role: 'admin',
+        displayName: 'Administrador',
+        employeeId: 'emp-carlos',
+      });
       return {
         success: true,
         token,
         username: cleanUsername,
+        role: 'admin',
+        displayName: 'Administrador',
+        employeeId: 'emp-carlos',
       };
+    }
+
+    for (const account of AdminAuthService.STAFF_ACCOUNTS) {
+      if (
+        this.constantTimeStringEqual(cleanUsername, account.username) &&
+        this.verifyScryptHash(password, account.scryptHash)
+      ) {
+        const token = this.issueToken({
+          username: account.username,
+          role: account.role,
+          displayName: account.displayName,
+          employeeId: account.employeeId,
+        });
+        return {
+          success: true,
+          token,
+          username: account.username,
+          role: account.role,
+          displayName: account.displayName,
+          employeeId: account.employeeId,
+        };
+      }
     }
 
     return {
@@ -131,11 +193,18 @@ export class AdminAuthService {
     };
   }
 
-  private issueToken(username: string): string {
+  private issueToken(params: {
+    username: string;
+    role: StaffRole;
+    displayName: string;
+    employeeId?: string;
+  }): string {
     const now = Date.now();
     const payload: VerifiedSession = {
-      username,
-      role: 'admin',
+      username: params.username,
+      role: params.role,
+      displayName: params.displayName,
+      employeeId: params.employeeId,
       issuedAt: now,
       expiresAt: now + AdminAuthService.TOKEN_TTL_MS,
     };
@@ -171,7 +240,11 @@ export class AdminAuthService {
       const decoded = JSON.parse(
         Buffer.from(encodedPayload, 'base64url').toString('utf8')
       ) as VerifiedSession;
-      if (!decoded || decoded.role !== 'admin' || decoded.expiresAt < Date.now()) {
+      if (
+        !decoded ||
+        (decoded.role !== 'admin' && decoded.role !== 'barber') ||
+        decoded.expiresAt < Date.now()
+      ) {
         return null;
       }
       return decoded;

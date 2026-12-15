@@ -125,9 +125,19 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
 
   private handleCheckout = (e: React.FormEvent): void => {
     e.preventDefault();
-    const { activeSession, companyInfo, selectedBranchId, addSale } = this.app;
+    const {
+      activeSession,
+      companyInfo,
+      selectedBranchId,
+      addSale,
+      authenticatedRole,
+      authenticatedEmployeeId,
+    } = this.app;
     const { cart, selectedClientId, selectedBarberId, paymentMethod, tip } = this.state;
     const { cartSubtotal, cartTotal, receivedAmountVal, changeGivenVal } = this.getCartTotals();
+
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
+    const effectiveBarberId = isBarberScope ? authenticatedEmployeeId! : selectedBarberId;
 
     if (!activeSession) {
       alert('Debes abrir una sesión de caja antes de realizar transacciones.');
@@ -141,7 +151,7 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
       alert('Por favor selecciona un cliente para registrar la venta.');
       return;
     }
-    if (!selectedBarberId) {
+    if (!effectiveBarberId) {
       alert('Por favor selecciona el barbero que atendió el servicio.');
       return;
     }
@@ -161,7 +171,7 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
       price: c.price,
       unitPrice: c.price,
       totalPrice: c.price * c.quantity,
-      employeeId: selectedBarberId,
+      employeeId: effectiveBarberId,
     }));
 
     const commissionPercent = (companyInfo.defaultCommission || 35) / 100;
@@ -171,8 +181,8 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
         {
           branchId: selectedBranchId,
           clientId: selectedClientId,
-          employeeId: selectedBarberId,
-          cashierId: selectedBarberId,
+          employeeId: effectiveBarberId,
+          cashierId: effectiveBarberId,
           subtotal: cartSubtotal,
           tip: Number(tip),
           total: cartTotal,
@@ -180,7 +190,7 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
           paymentDetails: {
             cashAmount: receivedAmountVal,
             cardAmount: changeGivenVal,
-            transactionId: selectedBarberId,
+            transactionId: effectiveBarberId,
           },
           commissionPaid: cartSubtotal * commissionPercent,
         },
@@ -197,7 +207,7 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
         cashReceived: '',
         qrReference: '',
         selectedClientId: '',
-        selectedBarberId: '',
+        selectedBarberId: isBarberScope && authenticatedEmployeeId ? authenticatedEmployeeId : '',
       });
     } catch (err: any) {
       alert(err.message || 'Error al procesar el checkout.');
@@ -243,6 +253,8 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
       sales,
       companyInfo,
       selectedBranchId,
+      authenticatedRole,
+      authenticatedEmployeeId,
     } = this.app;
 
     const {
@@ -262,9 +274,17 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
       viewHistoryReceipt,
     } = this.state;
 
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
     const movements = activeSession ? mockDb.getCashMovements(activeSession.id) : [];
     const availableProducts = products.filter(p => p.branchId === selectedBranchId);
-    const activeBarbers = employees.filter(e => e.branchId === selectedBranchId && e.role === 'barber');
+    const activeBarbers = employees.filter(
+      e =>
+        e.branchId === selectedBranchId &&
+        e.role === 'barber' &&
+        (!isBarberScope || e.id === authenticatedEmployeeId)
+    );
+    const effectiveBarberId =
+      isBarberScope && authenticatedEmployeeId ? authenticatedEmployeeId : selectedBarberId;
     const { cartSubtotal, cartTotal, changeGivenVal } = this.getCartTotals();
 
     return (
@@ -473,11 +493,20 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
                       <button
                         key={sm.id}
                         onClick={() => this.handleAddItemToCart(s, 'service')}
-                        className="p-3.5 bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] hover:border-navy-700 dark:hover:border-navy-400 hover:bg-navy-50/40 dark:hover:bg-[#12233B] rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between h-24 shadow-xs"
+                        className="p-3 bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] hover:border-navy-700 dark:hover:border-navy-400 hover:bg-navy-50/40 dark:hover:bg-[#12233B] rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between min-h-[6.5rem] shadow-xs"
                       >
-                        <span className="font-extrabold text-slate-900 dark:text-white text-xs truncate block max-w-full">
-                          {sm.name}
-                        </span>
+                        <div className="flex items-start gap-2 w-full">
+                          {sm.imageUrl && (
+                            <img
+                              src={sm.imageUrl}
+                              alt={sm.name}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-[#243D63] shrink-0"
+                            />
+                          )}
+                          <span className="font-extrabold text-slate-900 dark:text-white text-xs line-clamp-2 min-w-0">
+                            {sm.name}
+                          </span>
+                        </div>
                         <div className="flex justify-between items-center mt-2 w-full">
                           <span className="text-[10px] text-slate-400 font-mono">{sm.duration}m</span>
                           <span className="text-xs font-black text-navy-800 dark:text-navy-300 font-mono">
@@ -504,13 +533,22 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
                         key={pm.id}
                         onClick={() => this.handleAddItemToCart(p, 'product')}
                         disabled={pm.isOutOfStock()}
-                        className="p-3.5 bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] hover:border-navy-700 dark:hover:border-navy-400 hover:bg-navy-50/40 dark:hover:bg-[#12233B] disabled:opacity-40 disabled:hover:border-slate-200 dark:disabled:hover:border-[#1E3354] disabled:cursor-not-allowed rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between h-24 shadow-xs"
+                        className="p-3 bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] hover:border-navy-700 dark:hover:border-navy-400 hover:bg-navy-50/40 dark:hover:bg-[#12233B] disabled:opacity-40 disabled:hover:border-slate-200 dark:disabled:hover:border-[#1E3354] disabled:cursor-not-allowed rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between min-h-[6.5rem] shadow-xs"
                       >
-                        <div className="w-full">
-                          <span className="font-extrabold text-slate-900 dark:text-white text-xs truncate block max-w-full">
-                            {pm.name}
-                          </span>
-                          <span className="text-[9px] text-slate-400 block truncate font-mono">SKU: {pm.sku}</span>
+                        <div className="flex items-start gap-2 w-full">
+                          {pm.imageUrl && (
+                            <img
+                              src={pm.imageUrl}
+                              alt={pm.name}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-[#243D63] shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <span className="font-extrabold text-slate-900 dark:text-white text-xs truncate block max-w-full">
+                              {pm.name}
+                            </span>
+                            <span className="text-[9px] text-slate-400 block truncate font-mono">SKU: {pm.sku}</span>
+                          </div>
                         </div>
                         <div className="flex justify-between items-center mt-2 w-full">
                           <span
@@ -619,11 +657,12 @@ export class SalesPOS extends BaseAppComponent<{}, SalesPOSState> {
                       </label>
                       <select
                         required
-                        value={selectedBarberId}
+                        value={effectiveBarberId}
+                        disabled={isBarberScope}
                         onChange={e => this.setState({ selectedBarberId: e.target.value })}
-                        className="w-full bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400"
+                        className="w-full bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400 disabled:opacity-80"
                       >
-                        <option value="">-- Elige Barbero --</option>
+                        {!isBarberScope && <option value="">-- Elige Barbero --</option>}
                         {activeBarbers.map(b => (
                           <option key={b.id} value={b.id}>
                             {b.fullName}

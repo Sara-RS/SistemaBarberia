@@ -9,6 +9,7 @@ import { CurrencyFormatter } from '../../utils/helpers';
 import { ModelFactory } from '../../models/DomainModels';
 import { Package, Plus, Truck, Edit, Trash2 } from 'lucide-react';
 import { Product } from '../../types';
+import { ImagePickerField } from '../shared/ImagePickerField';
 
 interface InventoryAdminState {
   isModalOpen: boolean;
@@ -20,6 +21,7 @@ interface InventoryAdminState {
   price: number;
   stock: number;
   minStock: number;
+  imageUrl: string;
   selectedProviderId: string;
   selectedProdId: string | null;
   adjustQty: number;
@@ -39,6 +41,7 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
       price: 0,
       stock: 10,
       minStock: 3,
+      imageUrl: '',
       selectedProviderId: '',
       selectedProdId: null,
       adjustQty: 0,
@@ -66,6 +69,7 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
       price: 50,
       stock: 10,
       minStock: 3,
+      imageUrl: '',
       selectedProviderId: providers[0].id,
       isModalOpen: true,
     });
@@ -82,6 +86,7 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
       price: prod.price || 0,
       stock: prod.stock ?? 0,
       minStock: prod.minStock ?? 0,
+      imageUrl: prod.imageUrl || prod.urlImagen || '',
       selectedProviderId: prod.providerId || '',
       isModalOpen: true,
     });
@@ -98,11 +103,28 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
     e.preventDefault();
     if (!this.isAdmin) return;
 
-    const { editingProduct, name, sku, category, cost, price, stock, minStock, selectedProviderId } = this.state;
+    const {
+      editingProduct,
+      name,
+      sku,
+      category,
+      cost,
+      price,
+      stock,
+      minStock,
+      imageUrl,
+      selectedProviderId,
+    } = this.state;
     const { updateProduct, addProduct, selectedBranchId } = this.app;
 
     if (!name || !sku || !category || !selectedProviderId) {
       alert('Todos los campos con asterisco son obligatorios.');
+      return;
+    }
+
+    const cleanImageUrl = imageUrl.trim();
+    if (cleanImageUrl && !ImagePickerField.isSafeImageUrl(cleanImageUrl)) {
+      alert('La URL de la imagen no es válida. Usa una URL https:// o sube un archivo.');
       return;
     }
 
@@ -116,6 +138,8 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
           price,
           stock,
           minStock,
+          imageUrl: cleanImageUrl || undefined,
+          urlImagen: cleanImageUrl || undefined,
           providerId: selectedProviderId,
         });
       } else {
@@ -129,6 +153,8 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
           price,
           stock,
           minStock,
+          imageUrl: cleanImageUrl || undefined,
+          urlImagen: cleanImageUrl || undefined,
           active: true,
         } as any);
       }
@@ -158,6 +184,7 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
       price,
       stock,
       minStock,
+      imageUrl,
       selectedProviderId,
       selectedProdId,
       adjustQty,
@@ -233,9 +260,17 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
                         <tr key={pm.id} className="hover:bg-slate-50 dark:hover:bg-[#12233B]/70 transition-all">
                           <td className="p-3.5 pl-5">
                             <div className="flex gap-2.5 items-center">
-                              <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] flex items-center justify-center text-navy-700 dark:text-navy-300 shrink-0">
-                                <Package className="w-4 h-4" />
-                              </div>
+                              {pm.imageUrl ? (
+                                <img
+                                  src={pm.imageUrl}
+                                  alt={pm.name}
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-[#243D63] shrink-0"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] flex items-center justify-center text-navy-700 dark:text-navy-300 shrink-0">
+                                  <Package className="w-4 h-4" />
+                                </div>
+                              )}
                               <div>
                                 <span className="font-extrabold text-slate-900 dark:text-white block">{pm.name}</span>
                                 <span className="text-[10px] bg-navy-50 dark:bg-navy-900/70 text-navy-800 dark:text-navy-200 px-1.5 py-0.5 rounded uppercase font-bold border border-navy-200 dark:border-navy-700/60 mt-0.5 inline-block">
@@ -415,7 +450,7 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <form
               onSubmit={this.handleSubmit}
-              className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] rounded-2xl max-w-md w-full overflow-hidden shadow-2xl relative text-xs"
+              className="bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl relative text-xs"
             >
               <div className="h-1.5 bg-navy-800 dark:bg-navy-500 w-full" />
 
@@ -571,6 +606,13 @@ export class InventoryAdmin extends BaseAppComponent<{}, InventoryAdminState> {
                       />
                     </div>
                   </div>
+
+                  <ImagePickerField
+                    label="Imagen del Insumo / Producto (Opcional)"
+                    value={imageUrl}
+                    onChange={val => this.setState({ imageUrl: val })}
+                    placeholder="https://... o sube una foto del producto"
+                  />
                 </div>
 
                 <div className="flex gap-3 border-t border-slate-100 dark:border-[#1E3354] pt-4 mt-6">

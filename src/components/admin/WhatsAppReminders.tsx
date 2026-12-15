@@ -277,7 +277,17 @@ export class WhatsAppReminders extends BaseAppComponent<{}, WhatsAppRemindersSta
   };
 
   public render(): React.ReactNode {
-    const { companyInfo, appointments, clients, employees, services, selectedBranchId } = this.app;
+    const {
+      companyInfo,
+      appointments,
+      clients,
+      employees,
+      services,
+      selectedBranchId,
+      authenticatedRole,
+      authenticatedEmployeeId,
+      authenticatedDisplayName,
+    } = this.app;
     const {
       isMasterEnabled,
       templates,
@@ -288,9 +298,15 @@ export class WhatsAppReminders extends BaseAppComponent<{}, WhatsAppRemindersSta
       savedSettingsMsg,
     } = this.state;
 
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
     const activeTemplate = this.getActiveTemplate();
     const upcomingAppointments = appointments
-      .filter(a => a.branchId === selectedBranchId && a.status !== 'cancelled')
+      .filter(
+        a =>
+          a.branchId === selectedBranchId &&
+          a.status !== 'cancelled' &&
+          (!isBarberScope || a.employeeId === authenticatedEmployeeId)
+      )
       .slice(0, 8);
 
     return (
@@ -566,7 +582,9 @@ export class WhatsAppReminders extends BaseAppComponent<{}, WhatsAppRemindersSta
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Envía recordatorios personalizados de tus citas agendadas con un solo clic hacia WhatsApp.
+                {isBarberScope
+                  ? `Envía recordatorios personalizados de tus citas asignadas (${authenticatedDisplayName || 'Barbero'}) con un solo clic hacia WhatsApp.`
+                  : 'Envía recordatorios personalizados de tus citas agendadas con un solo clic hacia WhatsApp.'}
               </p>
             </div>
             <span className="text-xs bg-navy-50 dark:bg-navy-900/70 text-navy-800 dark:text-navy-200 font-bold px-3 py-1 rounded-full border border-navy-200 dark:border-navy-700/60">
@@ -577,7 +595,9 @@ export class WhatsAppReminders extends BaseAppComponent<{}, WhatsAppRemindersSta
           {upcomingAppointments.length === 0 ? (
             <div className="p-8 text-center text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-[#0A1526] rounded-xl border border-dashed border-slate-200 dark:border-[#243D63]">
               <p className="text-xs font-semibold">
-                No hay citas registradas en la agenda para la sucursal actual.
+                {isBarberScope
+                  ? `No tienes citas asignadas en la sucursal actual.`
+                  : `No hay citas registradas en la agenda para la sucursal actual.`}
               </p>
             </div>
           ) : (

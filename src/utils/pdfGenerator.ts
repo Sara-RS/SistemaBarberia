@@ -340,3 +340,79 @@ export function generateDailyTransactionsPDF(data: DailyReportData): void {
   const generator = new DailyCashReportGenerator();
   generator.generate(data);
 }
+
+export interface ModulePdfReportPayload {
+  moduleTitle: string;
+  companyName: string;
+  branchName: string;
+  periodLabel: string;
+  kpis: Array<{ label: string; value: string }>;
+  columns: string[];
+  rows: string[][];
+  totalsRow?: string[];
+  fileName: string;
+}
+
+/**
+ * Generador OOP de reportes PDF por módulo para administración.
+ */
+export class ModuleSummaryPdfGenerator extends BasePdfReport<ModulePdfReportPayload> {
+  public generate(data: ModulePdfReportPayload): void {
+    this.renderBanner(
+      data.companyName || 'BARBERÍA JOSUÉ',
+      data.moduleTitle.toUpperCase(),
+      `Sucursal: ${data.branchName}  |  Periodo: ${data.periodLabel}`
+    );
+
+    if (data.kpis.length > 0) {
+      const visibleKpis = data.kpis.slice(0, 4);
+      const totalGap = (visibleKpis.length - 1) * 4;
+      const cardWidth = (182 - totalGap) / visibleKpis.length;
+      const cardHeight = 20;
+      const startX = 14;
+
+      visibleKpis.forEach((kpi, idx) => {
+        const x = startX + idx * (cardWidth + 4);
+        this.doc.setFillColor(...this.lightBg);
+        this.doc.setDrawColor(226, 232, 240);
+        this.doc.roundedRect(x, this.currentY, cardWidth, cardHeight, 2, 2, 'FD');
+
+        this.doc.setFont('helvetica', 'bold');
+        this.doc.setFontSize(6.8);
+        this.doc.setTextColor(100, 116, 139);
+        this.doc.text(kpi.label.toUpperCase().slice(0, 24), x + 3, this.currentY + 6);
+
+        this.doc.setFont('helvetica', 'bold');
+        this.doc.setFontSize(9.5);
+        this.doc.setTextColor(...this.primaryColor);
+        this.doc.text(kpi.value.slice(0, 22), x + 3, this.currentY + 14.5);
+      });
+
+      this.currentY += cardHeight + 8;
+    }
+
+    if (data.rows.length === 0) {
+      this.doc.setFont('helvetica', 'italic');
+      this.doc.setFontSize(9);
+      this.doc.setTextColor(100, 116, 139);
+      this.doc.text('No se encontraron registros para los filtros seleccionados.', 14, this.currentY + 6);
+    } else {
+      autoTable(this.doc, {
+        startY: this.currentY,
+        margin: { left: 14, right: 14 },
+        head: [data.columns],
+        body: data.rows,
+        foot: data.totalsRow ? [data.totalsRow] : undefined,
+        styles: { fontSize: 7.5, cellPadding: 2.4, overflow: 'linebreak' },
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
+        footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+      });
+    }
+
+    this.renderTimestampFooter();
+    const safeName = data.fileName.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    this.doc.save(safeName.endsWith('.pdf') ? safeName : `${safeName}.pdf`);
+  }
+}
+

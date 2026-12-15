@@ -30,15 +30,28 @@ export class Dashboard extends BaseAppComponent {
   };
 
   private computeDailyRevenue(dateStr: string): number {
-    const { sales, appointments, selectedBranchId } = this.app;
+    const { sales, appointments, selectedBranchId, authenticatedRole, authenticatedEmployeeId } = this.app;
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
+
     const posTotal = sales
-      .filter(s => s.branchId === selectedBranchId && ((s.date || '').startsWith(dateStr) || (s.createdAt || '').startsWith(dateStr)))
+      .filter(
+        s =>
+          s.branchId === selectedBranchId &&
+          (!isBarberScope || s.employeeId === authenticatedEmployeeId) &&
+          ((s.date || '').startsWith(dateStr) || (s.createdAt || '').startsWith(dateStr))
+      )
       .reduce((acc, s) => acc + (s.total || 0), 0);
 
     if (posTotal > 0) return posTotal;
 
     return appointments
-      .filter(a => a.branchId === selectedBranchId && a.date === dateStr && a.status === 'completed')
+      .filter(
+        a =>
+          a.branchId === selectedBranchId &&
+          (!isBarberScope || a.employeeId === authenticatedEmployeeId) &&
+          a.date === dateStr &&
+          a.status === 'completed'
+      )
       .reduce((acc, a) => acc + (a.price || 0), 0);
   }
 
@@ -55,11 +68,17 @@ export class Dashboard extends BaseAppComponent {
   }
 
   private buildServiceCategories(): { name: string; value: number; color: string }[] {
-    const { services, appointments, selectedBranchId } = this.app;
+    const { services, appointments, selectedBranchId, authenticatedRole, authenticatedEmployeeId } = this.app;
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
+
     const map = services.reduce((acc, srv) => {
       const cat = srv.category || 'Otros';
       const count = appointments.filter(
-        a => a.branchId === selectedBranchId && a.serviceId === srv.id && a.status !== 'cancelled'
+        a =>
+          a.branchId === selectedBranchId &&
+          (!isBarberScope || a.employeeId === authenticatedEmployeeId) &&
+          a.serviceId === srv.id &&
+          a.status !== 'cancelled'
       ).length;
       acc[cat] = (acc[cat] || 0) + count;
       return acc;
@@ -73,8 +92,19 @@ export class Dashboard extends BaseAppComponent {
   }
 
   public render(): React.ReactNode {
-    const { appointments, products, clients, selectedBranchId, companyInfo, theme } = this.app;
+    const {
+      appointments,
+      products,
+      clients,
+      selectedBranchId,
+      companyInfo,
+      theme,
+      authenticatedRole,
+      authenticatedEmployeeId,
+      authenticatedDisplayName,
+    } = this.app;
     const isDark = theme === 'dark';
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
 
     const chartStroke = isDark ? '#5994D9' : '#143D78';
     const axisColor = isDark ? '#94A3B8' : '#64748B';
@@ -95,10 +125,18 @@ export class Dashboard extends BaseAppComponent {
         : '0';
 
     const todayAppointments = appointments.filter(
-      a => a.branchId === selectedBranchId && a.date === todayStr && a.status !== 'cancelled'
+      a =>
+        a.branchId === selectedBranchId &&
+        (!isBarberScope || a.employeeId === authenticatedEmployeeId) &&
+        a.date === todayStr &&
+        a.status !== 'cancelled'
     );
     const completedTodayCount = appointments.filter(
-      a => a.branchId === selectedBranchId && a.date === todayStr && a.status === 'completed'
+      a =>
+        a.branchId === selectedBranchId &&
+        (!isBarberScope || a.employeeId === authenticatedEmployeeId) &&
+        a.date === todayStr &&
+        a.status === 'completed'
     ).length;
 
     const activeClientsCount = clients.length;
@@ -116,9 +154,13 @@ export class Dashboard extends BaseAppComponent {
         {/* HEADER SECTION */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Dashboard Ejecutivo</h1>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+              {isBarberScope ? `Dashboard · ${authenticatedDisplayName || 'Barbero'}` : 'Dashboard Ejecutivo'}
+            </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Métricas operativas en tiempo real — Hoy:{' '}
+              {isBarberScope
+                ? 'Resumen de tus citas e ingresos personales — Hoy: '
+                : 'Métricas operativas en tiempo real — Hoy: '}
               <strong className="text-navy-800 dark:text-navy-300 font-mono">{todayStr}</strong>
             </p>
           </div>

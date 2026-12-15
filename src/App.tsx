@@ -25,6 +25,7 @@ import { StaffAdmin } from './components/admin/StaffAdmin';
 import { ClientsAdmin } from './components/admin/ClientsAdmin';
 import { SettingsAdmin } from './components/admin/SettingsAdmin';
 import { WhatsAppReminders } from './components/admin/WhatsAppReminders';
+import { ReportsAdmin } from './components/admin/ReportsAdmin';
 import { AuditLogsAdmin } from './components/admin/AuditLogsAdmin';
 
 interface WorkspaceSwitcherState {
@@ -47,14 +48,15 @@ export class WorkspaceSwitcher extends BaseAppComponent<{}, WorkspaceSwitcherSta
     clients: 'Clientes',
     reminders: 'Recordatorios WhatsApp',
     settings: 'Parametrización',
+    reports: 'Reportes',
     audit: 'Auditoría y Logs',
   };
 
   constructor(props: {}, context: AppContextProps) {
     super(props, context);
-    const isAdmin = Boolean(context?.isAdminAuthenticated && context?.currentRole === 'admin');
+    const isStaff = Boolean(context?.isAdminAuthenticated && context?.currentRole !== 'client');
     this.state = {
-      activeTab: isAdmin ? 'dashboard' : 'booking',
+      activeTab: isStaff ? 'dashboard' : 'booking',
     };
   }
 
@@ -75,7 +77,7 @@ export class WorkspaceSwitcher extends BaseAppComponent<{}, WorkspaceSwitcherSta
 
   private renderActiveView(): React.ReactNode {
     const { activeTab } = this.state;
-    const { currentRole, isAdminAuthenticated } = this.app;
+    const { currentRole, isAdminAuthenticated, authenticatedRole } = this.app;
 
     if (!isAdminAuthenticated || currentRole === 'client') {
       switch (activeTab) {
@@ -86,6 +88,28 @@ export class WorkspaceSwitcher extends BaseAppComponent<{}, WorkspaceSwitcherSta
         case 'booking':
         default:
           return <ClientBooking />;
+      }
+    }
+
+    if (currentRole === 'barber' || authenticatedRole === 'barber') {
+      switch (activeTab) {
+        case 'booking':
+          return <ClientBooking />;
+        case 'client-history':
+          return <ClientHistory />;
+        case 'branch-info':
+          return <BranchInfo />;
+        case 'dashboard':
+          return <Dashboard />;
+        case 'calendar':
+        case 'queue':
+          return <CalendarView />;
+        case 'pos':
+          return <SalesPOS />;
+        case 'reminders':
+          return <WhatsAppReminders />;
+        default:
+          return <Dashboard />;
       }
     }
 
@@ -120,6 +144,8 @@ export class WorkspaceSwitcher extends BaseAppComponent<{}, WorkspaceSwitcherSta
         return <WhatsAppReminders />;
       case 'settings':
         return <SettingsAdmin />;
+      case 'reports':
+        return <ReportsAdmin />;
       case 'audit':
         return <AuditLogsAdmin />;
 

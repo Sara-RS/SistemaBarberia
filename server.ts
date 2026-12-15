@@ -12,6 +12,7 @@ import {
   ActorContext,
   AdminAuthService,
   DualDatabaseAuditManager,
+  StaffRole,
 } from './server/auditDualDb';
 import { SvgCaptchaService } from './server/captchaService';
 
@@ -281,6 +282,18 @@ REGLAS DE RESPUESTA:
  */
 class RequestContextExtractor {
   private static readonly PUBLIC_CLIENT_MUTATIONS = new Set(['createClient', 'createAppointment']);
+  private static readonly BARBER_ALLOWED_MUTATIONS = new Set([
+    'createClient',
+    'createAppointment',
+    'updateAppointmentStatus',
+    'updateAppointment',
+    'addToQueue',
+    'updateQueueStatus',
+    'createSale',
+    'openCashSession',
+    'closeCashSession',
+    'createCashMovement',
+  ]);
   private static readonly ALLOWED_CLIENT_EVENTS = new Set([
     'PAGE_VIEW',
     'CHATBOT_QUERY',
@@ -307,7 +320,10 @@ class RequestContextExtractor {
 
   public getActor(req: Request, clientHintName?: string): {
     actor: ActorContext;
+    isAuthenticated: boolean;
     isAdmin: boolean;
+    role: StaffRole | null;
+    employeeId?: string;
   } {
     const session = this.authService.verifyBearerHeader(req.headers.authorization);
     const ipOrigen = this.getClientIp(req);
@@ -315,10 +331,13 @@ class RequestContextExtractor {
 
     if (session) {
       return {
-        isAdmin: true,
+        isAuthenticated: true,
+        isAdmin: session.role === 'admin',
+        role: session.role,
+        employeeId: session.employeeId,
         actor: {
           usuario: session.username,
-          rolUsuario: 'admin',
+          rolUsuario: session.role,
           ipOrigen,
           userAgent,
         },
@@ -331,7 +350,9 @@ class RequestContextExtractor {
         : 'Cliente Público';
 
     return {
+      isAuthenticated: false,
       isAdmin: false,
+      role: null,
       actor: {
         usuario: cleanHint,
         rolUsuario: 'client',
@@ -341,12 +362,14 @@ class RequestContextExtractor {
     };
   }
 
-  public isPublicMutation(action: string): boolean {
+  public isAllowedMutation(action: string, role: StaffRole | null): boolean {
+    if (role === 'admin') return true;
+    if (role === 'barber') return RequestContextExtractor.BARBER_ALLOWED_MUTATIONS.has(action);
     return RequestContextExtractor.PUBLIC_CLIENT_MUTATIONS.has(action);
   }
 
-  public isAllowedPageEvent(tipoEvento: string, isAdmin: boolean): boolean {
-    if (isAdmin) {
+  public isAllowedPageEvent(tipoEvento: string, isAuthenticated: boolean): boolean {
+    if (isAuthenticated) {
       return RequestContextExtractor.ALLOWED_CLIENT_EVENTS.has(tipoEvento) || tipoEvento === 'SYSTEM';
     }
     return RequestContextExtractor.ALLOWED_CLIENT_EVENTS.has(tipoEvento);
@@ -412,19 +435,24 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
 
   const result = adminAuthService.authenticate(String(username || ''), String(password || ''));
 
-  if (result.success && result.token && result.username) {
+  if (result.success && result.token && result.username && result.role) {
     dualDbAuditManager.logPageEvent(
       {
         usuario: result.username,
-        rolUsuario: 'admin',
+        rolUsuario: result.role,
         ipOrigen,
         userAgent,
       },
       {
         tipoEvento: 'LOGIN',
         modulo: 'Autenticación',
-        resumen: `Inicio de sesión administrativo exitoso para el usuario "${result.username}".`,
-        detalles: { username: result.username, outcome: 'SUCCESS' },
+        resumen: `Inicio de sesión (${result.role === 'barber' ? 'Barbero' : 'Administración'}) exitoso para el usuario "${result.username}".`,
+        detalles: {
+          username: result.username,
+          role: result.role,
+          employeeId: result.employeeId || null,
+          outcome: 'SUCCESS',
+        },
         nivel: 'INFO',
       }
     );
@@ -433,6 +461,9 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
       success: true,
       token: result.token,
       username: result.username,
+      role: result.role,
+      displayName: result.displayName,
+      employeeId: result.employeeId,
     });
   }
 
@@ -446,7 +477,7 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
     {
       tipoEvento: 'LOGIN_FAILED',
       modulo: 'Autenticación',
-      resumen: `Intento fallido de inicio de sesión administrativo con usuario "${attemptedUser}".`,
+      resumen: `Intento fallido de inicio de sesión con usuario "${attemptedUser}".`,
       detalles: { attemptedUsername: attemptedUser, outcome: 'FAILED' },
       nivel: 'WARNING',
     }
@@ -459,13 +490,13 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
 });
 
 app.post('/api/auth/logout', (req: Request, res: Response) => {
-  const { actor, isAdmin } = requestContextExtractor.getActor(req);
-  if (isAdmin) {
+  const { actor, isAuthenticated } = requestContextExtractor.getActor(req);
+  if (isAuthenticated) {
     dualDbAuditManager.logPageEvent(actor, {
       tipoEvento: 'LOGOUT',
       modulo: 'Autenticación',
-      resumen: `Cierre de sesión administrativo del usuario "${actor.usuario}".`,
-      detalles: { username: actor.usuario },
+      resumen: `Cierre de sesión (${actor.rolUsuario}) del usuario "${actor.usuario}".`,
+      detalles: { username: actor.usuario, role: actor.rolUsuario },
       nivel: 'INFO',
     });
   }
@@ -477,7 +508,13 @@ app.get('/api/auth/session', (req: Request, res: Response) => {
   if (!session) {
     return res.status(401).json({ authenticated: false });
   }
-  res.json({ authenticated: true, username: session.username, role: session.role });
+  res.json({
+    authenticated: true,
+    username: session.username,
+    role: session.role,
+    displayName: session.displayName,
+    employeeId: session.employeeId,
+  });
 });
 
 // 3. Doble Base de Datos & Triggers: Sincronización de Mutaciones (db_barberia -> db_barberia_logs)
@@ -488,16 +525,28 @@ app.post('/api/audit/sync-mutation', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Acción de base de datos requerida.' });
     }
 
-    const { actor, isAdmin } = requestContextExtractor.getActor(req, actorHint);
-    if (!isAdmin && !requestContextExtractor.isPublicMutation(action)) {
-      return res.status(401).json({ error: 'Autenticación administrativa requerida para esta operación.' });
+    const { actor, isAuthenticated, role } = requestContextExtractor.getActor(req, actorHint);
+    if (!requestContextExtractor.isAllowedMutation(action, role)) {
+      if (!isAuthenticated) {
+        return res.status(401).json({ error: 'Autenticación requerida para esta operación.' });
+      }
+      return res.status(403).json({ error: 'Permisos insuficientes para realizar esta operación.' });
     }
 
-    const result = dualDbAuditManager.syncDatabaseMutation(
-      actor,
-      action,
-      payload && typeof payload === 'object' ? payload : {}
-    );
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    if (role === 'barber') {
+      const session = adminAuthService.verifyBearerHeader(req.headers.authorization);
+      if (
+        (action === 'createAppointment' || action === 'updateAppointmentStatus' || action === 'updateAppointment') &&
+        safePayload.employeeId &&
+        session?.employeeId &&
+        safePayload.employeeId !== session.employeeId
+      ) {
+        return res.status(403).json({ error: 'Solo puedes gestionar citas asignadas a tu perfil de barbero.' });
+      }
+    }
+
+    const result = dualDbAuditManager.syncDatabaseMutation(actor, action, safePayload);
     res.json(result);
   } catch (error: any) {
     console.error('Error in /api/audit/sync-mutation:', error?.message || error);
@@ -513,8 +562,8 @@ app.post('/api/audit/event', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'tipoEvento y resumen son obligatorios.' });
     }
 
-    const { actor, isAdmin } = requestContextExtractor.getActor(req, actorHint);
-    if (!requestContextExtractor.isAllowedPageEvent(tipoEvento, isAdmin)) {
+    const { actor, isAuthenticated } = requestContextExtractor.getActor(req, actorHint);
+    if (!requestContextExtractor.isAllowedPageEvent(tipoEvento, isAuthenticated)) {
       return res.status(403).json({ error: 'Tipo de evento no permitido para este contexto.' });
     }
 
@@ -541,6 +590,9 @@ app.get('/api/audit/logs', (req: Request, res: Response) => {
   if (!session) {
     return res.status(401).json({ error: 'Acceso restringido a administradores autenticados.' });
   }
+  if (session.role !== 'admin') {
+    return res.status(403).json({ error: 'Solo el administrador puede consultar los logs de auditoría.' });
+  }
 
   try {
     const data = dualDbAuditManager.queryLogs({
@@ -565,6 +617,9 @@ app.get('/api/audit/summary', (req: Request, res: Response) => {
   if (!session) {
     return res.status(401).json({ error: 'Acceso restringido a administradores autenticados.' });
   }
+  if (session.role !== 'admin') {
+    return res.status(403).json({ error: 'Solo el administrador puede consultar el resumen de auditoría.' });
+  }
 
   try {
     res.json(dualDbAuditManager.getAuditSummary());
@@ -578,6 +633,9 @@ app.get('/api/audit/export', (req: Request, res: Response) => {
   const session = adminAuthService.verifyBearerHeader(req.headers.authorization);
   if (!session) {
     return res.status(401).json({ error: 'Acceso restringido a administradores autenticados.' });
+  }
+  if (session.role !== 'admin') {
+    return res.status(403).json({ error: 'Solo el administrador puede exportar registros de auditoría.' });
   }
 
   try {

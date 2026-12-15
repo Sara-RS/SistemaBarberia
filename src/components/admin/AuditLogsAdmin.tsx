@@ -56,6 +56,7 @@ export class AuditLogsAdmin extends BaseAppComponent<{}, AuditLogsAdminState> {
     'Barberos',
     'Clientes',
     'Parametrización',
+    'Reportes',
     'Autenticación',
     'Navegación',
     'Reservas Cliente',

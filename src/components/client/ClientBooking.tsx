@@ -162,7 +162,7 @@ export class ClientBooking extends BaseAppComponent<{}, ClientBookingState> {
   };
 
   public render(): React.ReactNode {
-    const { branches, employees, services, selectedBranchId, setSelectedBranchId } = this.app;
+    const { branches, employees, services, selectedBranchId, setSelectedBranchId, companyInfo } = this.app;
     const {
       step,
       selectedServiceId,
@@ -179,6 +179,16 @@ export class ClientBooking extends BaseAppComponent<{}, ClientBookingState> {
     } = this.state;
 
     const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0];
+    const isPrimaryActive = activeBranch?.id === branches[0]?.id;
+    const activeBranchName = isPrimaryActive
+      ? companyInfo.branchName?.trim() || companyInfo.name || activeBranch?.name
+      : activeBranch?.name;
+    const activeBranchAddress = isPrimaryActive
+      ? companyInfo.address || activeBranch?.address
+      : activeBranch?.address;
+    const activeBranchPhone = isPrimaryActive
+      ? companyInfo.phone || activeBranch?.phone
+      : activeBranch?.phone;
     const activeService = services.find(s => s.id === selectedServiceId);
     const activeEmployee = employees.find(e => e.id === selectedEmployeeId);
     const branchBarbers = employees.filter(e => e.branchId === selectedBranchId && e.role === 'barber' && e.active);
@@ -252,28 +262,61 @@ export class ClientBooking extends BaseAppComponent<{}, ClientBookingState> {
                   <span>1. Elige una Sucursal</span>
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {branches.map(b => (
-                    <button
-                      key={b.id}
-                      onClick={() => setSelectedBranchId(b.id)}
-                      className={`p-4 text-left rounded-xl border transition-all relative overflow-hidden flex flex-col cursor-pointer ${
-                        selectedBranchId === b.id
-                          ? 'bg-navy-50/80 dark:bg-navy-900/50 border-navy-700 dark:border-navy-400 shadow-sm'
-                          : 'bg-white dark:bg-[#12233B] border-slate-200 dark:border-[#243D63] hover:border-navy-300 dark:hover:border-navy-500'
-                      }`}
-                    >
-                      <span className="font-bold text-slate-900 dark:text-white text-sm block">{b.name}</span>
-                      <span className="text-xs text-slate-500 dark:text-slate-300 mt-1 block">{b.address}</span>
-                      <span className="text-[10px] text-slate-400 dark:text-slate-400 mt-2 block font-mono">
-                        {b.phone}
-                      </span>
-                      {selectedBranchId === b.id && (
-                        <div className="absolute right-3 top-3 w-4 h-4 rounded-full bg-navy-800 dark:bg-navy-500 flex items-center justify-center text-white font-black text-[9px]">
-                          ✓
+                  {branches.map((b, idx) => {
+                    const isPrimary = idx === 0;
+                    const displayBranchName = isPrimary
+                      ? companyInfo.branchName?.trim() || companyInfo.name || b.name
+                      : b.name;
+                    const displayBranchAddress = isPrimary
+                      ? companyInfo.address || b.address
+                      : b.address;
+                    const displayBranchPhone = isPrimary
+                      ? companyInfo.phone || b.phone
+                      : b.phone;
+                    const displayBranchEmail = isPrimary ? companyInfo.email : '';
+
+                    return (
+                      <button
+                        key={b.id}
+                        onClick={() => setSelectedBranchId(b.id)}
+                        className={`p-4 text-left rounded-xl border transition-all relative overflow-hidden flex items-start gap-3 cursor-pointer ${
+                          selectedBranchId === b.id
+                            ? 'bg-navy-50/80 dark:bg-navy-900/50 border-navy-700 dark:border-navy-400 shadow-sm'
+                            : 'bg-white dark:bg-[#12233B] border-slate-200 dark:border-[#243D63] hover:border-navy-300 dark:hover:border-navy-500'
+                        }`}
+                      >
+                        {isPrimary && companyInfo.logoUrl && (
+                          <img
+                            src={companyInfo.logoUrl}
+                            alt={displayBranchName}
+                            className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-[#243D63] shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0 pr-5 flex-1">
+                          <span className="font-bold text-slate-900 dark:text-white text-sm block truncate">
+                            {displayBranchName}
+                          </span>
+                          {isPrimary && companyInfo.slogan && (
+                            <span className="text-[10px] text-navy-700 dark:text-navy-300 font-semibold block mt-0.5 truncate">
+                              {companyInfo.slogan}
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-500 dark:text-slate-300 mt-1 block">
+                            {displayBranchAddress}
+                          </span>
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-[10px] text-slate-400 dark:text-slate-400 font-mono">
+                            <span>Tel: {displayBranchPhone}</span>
+                            {displayBranchEmail && <span className="font-sans">{displayBranchEmail}</span>}
+                          </div>
                         </div>
-                      )}
-                    </button>
-                  ))}
+                        {selectedBranchId === b.id && (
+                          <div className="absolute right-3 top-3 w-4 h-4 rounded-full bg-navy-800 dark:bg-navy-500 flex items-center justify-center text-white font-black text-[9px]">
+                            ✓
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -293,8 +336,15 @@ export class ClientBooking extends BaseAppComponent<{}, ClientBookingState> {
                           : 'bg-white dark:bg-[#12233B] border-slate-200 dark:border-[#243D63] hover:border-navy-300 dark:hover:border-navy-500'
                       }`}
                     >
-                      <div className="flex gap-4 items-start pr-8">
+                      <div className="flex gap-3.5 items-start pr-8">
                         <div className="w-2.5 h-10 rounded shrink-0" style={{ backgroundColor: s.color }} />
+                        {(s.imageUrl || s.urlImagen) && (
+                          <img
+                            src={s.imageUrl || s.urlImagen}
+                            alt={s.name}
+                            className="w-14 h-14 rounded-xl object-cover border border-slate-200 dark:border-[#243D63] shrink-0"
+                          />
+                        )}
                         <div>
                           <span className="font-bold text-sm text-slate-800 dark:text-white block">{s.name}</span>
                           <p className="text-xs text-slate-500 dark:text-slate-300 mt-1 leading-normal">
@@ -588,10 +638,26 @@ export class ClientBooking extends BaseAppComponent<{}, ClientBookingState> {
                   </div>
 
                   <div className="space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-slate-400">Sucursal:</span>
-                      <span className="font-bold text-slate-800 dark:text-white">{activeBranch?.name}</span>
+                      <span className="font-bold text-slate-800 dark:text-white text-right">{activeBranchName}</span>
                     </div>
+                    {activeBranchAddress && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Dirección:</span>
+                        <span className="font-medium text-slate-700 dark:text-slate-300 text-right max-w-[220px]">
+                          {activeBranchAddress}
+                        </span>
+                      </div>
+                    )}
+                    {activeBranchPhone && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Teléfono:</span>
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-right">
+                          {activeBranchPhone}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-slate-400">Cliente:</span>
                       <span className="font-bold text-slate-800 dark:text-white">

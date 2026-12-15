@@ -233,6 +233,10 @@ export class ServiceModel extends BaseEntity<Service> {
     return this.data.duration ?? this.data.duracion ?? 30;
   }
 
+  public get imageUrl(): string {
+    return this.data.imageUrl || this.data.urlImagen || '';
+  }
+
   public getTotalDuration(): number {
     return this.duration + (this.data.cleanupTime ?? this.data.tiempoLimpieza ?? 0);
   }
@@ -353,6 +357,10 @@ export class ProductModel extends BaseEntity<Product> {
 
   public get price(): number {
     return this.data.price ?? this.data.precio ?? 0;
+  }
+
+  public get imageUrl(): string {
+    return this.data.imageUrl || this.data.urlImagen || '';
   }
 
   public isOutOfStock(): boolean {

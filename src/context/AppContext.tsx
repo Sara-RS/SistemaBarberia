@@ -6,7 +6,7 @@
 import React, { createContext } from 'react';
 import { mockDb } from '../db/mockDb';
 import { ThemeMode, themeManager } from '../services/themeManager';
-import { authManager, AuthResult } from '../services/authManager';
+import { authManager, AuthenticatedRole, AuthResult } from '../services/authManager';
 import { auditService } from '../services/auditService';
 import {
   UserRole,
@@ -29,6 +29,10 @@ export interface AppContextProps {
   currentRole: UserRole;
   setCurrentRole: (role: UserRole) => void;
   isAdminAuthenticated: boolean;
+  authenticatedRole: AuthenticatedRole | null;
+  authenticatedUsername: string | null;
+  authenticatedDisplayName: string | null;
+  authenticatedEmployeeId: string | null;
   loginAdmin: (
     username: string,
     password: string,
@@ -100,6 +104,10 @@ interface AppProviderProps {
 interface AppProviderState {
   currentRole: UserRole;
   isAdminAuthenticated: boolean;
+  authenticatedRole: AuthenticatedRole | null;
+  authenticatedUsername: string | null;
+  authenticatedDisplayName: string | null;
+  authenticatedEmployeeId: string | null;
   selectedBranchId: string;
   theme: ThemeMode;
   companyInfo: CompanyInfo;
@@ -126,10 +134,15 @@ export class AppProvider extends React.Component<AppProviderProps, AppProviderSt
     const defaultBranchId = 'branch-coyoacan';
     const initialTheme = themeManager.loadTheme();
     const initialAuth = authManager.isAuthenticated();
+    const initialRole = authManager.getRole();
     themeManager.applyTheme(initialTheme);
     this.state = {
-      currentRole: initialAuth ? 'admin' : 'client',
+      currentRole: initialAuth && initialRole ? initialRole : 'client',
       isAdminAuthenticated: initialAuth,
+      authenticatedRole: initialRole,
+      authenticatedUsername: authManager.getUsername(),
+      authenticatedDisplayName: authManager.getDisplayName(),
+      authenticatedEmployeeId: authManager.getEmployeeId(),
       selectedBranchId: defaultBranchId,
       theme: initialTheme,
       companyInfo: mockDb.getCompanyInfo(),
@@ -175,15 +188,19 @@ export class AppProvider extends React.Component<AppProviderProps, AppProviderSt
   };
 
   private setCurrentRole = (role: UserRole): void => {
-    if (role === 'admin' && !this.state.isAdminAuthenticated) {
-      return;
+    if (role !== 'client') {
+      if (!this.state.isAdminAuthenticated || role !== this.state.authenticatedRole) {
+        return;
+      }
     }
     this.setState({ currentRole: role });
     auditService.recordPageEvent({
       tipoEvento: 'ROLE_SWITCH',
       modulo: 'Navegación',
       sucursalId: this.state.selectedBranchId,
-      resumen: `Cambio de vista activa hacia modo ${role === 'client' ? 'Cliente Público' : 'Administración'}.`,
+      resumen: `Cambio de vista activa hacia modo ${
+        role === 'client' ? 'Cliente Público' : role === 'barber' ? 'Barbero' : 'Administración'
+      }.`,
       detalles: { role },
       nivel: 'INFO',
     });
@@ -197,9 +214,14 @@ export class AppProvider extends React.Component<AppProviderProps, AppProviderSt
   ): Promise<AuthResult> => {
     const result = await authManager.login(username, password, captchaId, captchaAnswer);
     if (result.success) {
+      const assignedRole: AuthenticatedRole = result.role || 'admin';
       this.setState({
         isAdminAuthenticated: true,
-        currentRole: 'admin',
+        currentRole: assignedRole,
+        authenticatedRole: assignedRole,
+        authenticatedUsername: result.username || null,
+        authenticatedDisplayName: result.displayName || null,
+        authenticatedEmployeeId: result.employeeId || null,
       });
     }
     return result;
@@ -210,6 +232,10 @@ export class AppProvider extends React.Component<AppProviderProps, AppProviderSt
     this.setState({
       isAdminAuthenticated: false,
       currentRole: 'client',
+      authenticatedRole: null,
+      authenticatedUsername: null,
+      authenticatedDisplayName: null,
+      authenticatedEmployeeId: null,
     });
   };
 
@@ -655,6 +681,10 @@ export class AppProvider extends React.Component<AppProviderProps, AppProviderSt
       currentRole: this.state.currentRole,
       setCurrentRole: this.setCurrentRole,
       isAdminAuthenticated: this.state.isAdminAuthenticated,
+      authenticatedRole: this.state.authenticatedRole,
+      authenticatedUsername: this.state.authenticatedUsername,
+      authenticatedDisplayName: this.state.authenticatedDisplayName,
+      authenticatedEmployeeId: this.state.authenticatedEmployeeId,
       loginAdmin: this.loginAdmin,
       logoutAdmin: this.logoutAdmin,
       selectedBranchId: this.state.selectedBranchId,

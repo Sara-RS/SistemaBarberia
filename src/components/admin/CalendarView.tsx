@@ -88,7 +88,13 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
 
   private handleCreateAppointment = (e: React.FormEvent): void => {
     e.preventDefault();
-    const { services, selectedBranchId, addAppointment } = this.app;
+    const {
+      services,
+      selectedBranchId,
+      addAppointment,
+      authenticatedRole,
+      authenticatedEmployeeId,
+    } = this.app;
     const {
       newAptClientId,
       newAptServiceId,
@@ -98,7 +104,12 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       newAptNotes,
     } = this.state;
 
-    if (!newAptClientId || !newAptServiceId || !newAptEmployeeId) {
+    const effectiveEmployeeId =
+      authenticatedRole === 'barber' && authenticatedEmployeeId
+        ? authenticatedEmployeeId
+        : newAptEmployeeId;
+
+    if (!newAptClientId || !newAptServiceId || !effectiveEmployeeId) {
       alert('Por favor selecciona cliente, servicio y barbero.');
       return;
     }
@@ -117,7 +128,7 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       addAppointment({
         branchId: selectedBranchId,
         clientId: newAptClientId,
-        employeeId: newAptEmployeeId,
+        employeeId: effectiveEmployeeId,
         serviceId: newAptServiceId,
         date: currentDate,
         startTime: newAptTime,
@@ -139,7 +150,13 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
 
   private handleRegisterWalkIn = (e: React.FormEvent): void => {
     e.preventDefault();
-    const { selectedBranchId, queueItems, addToQueue } = this.app;
+    const {
+      selectedBranchId,
+      queueItems,
+      addToQueue,
+      authenticatedRole,
+      authenticatedEmployeeId,
+    } = this.app;
     const {
       walkInFirstName,
       walkInLastName,
@@ -155,6 +172,11 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       return;
     }
 
+    const effectiveEmployeeId =
+      authenticatedRole === 'barber' && authenticatedEmployeeId
+        ? authenticatedEmployeeId
+        : walkInEmployeeId;
+
     const fullComputedWalkInName = `${walkInFirstName.trim()} ${walkInLastName.trim()}`.trim();
     const currentWait = QueueEstimator.calculateWaitTime(
       queueItems.filter(q => q.status === 'waiting').length
@@ -165,7 +187,7 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       fullName: fullComputedWalkInName,
       phone: walkInPhone,
       email: walkInEmail || undefined,
-      employeeId: walkInEmployeeId || undefined,
+      employeeId: effectiveEmployeeId || undefined,
       serviceId: walkInServiceId,
       estimatedWaitTime: currentWait,
       priority: walkInPriority,
@@ -193,6 +215,9 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       updateAptStatus,
       queueItems,
       updateQueueStatus,
+      authenticatedRole,
+      authenticatedEmployeeId,
+      authenticatedDisplayName,
     } = this.app;
 
     const {
@@ -214,12 +239,22 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
       walkInPriority,
     } = this.state;
 
+    const isBarberScope = authenticatedRole === 'barber' && Boolean(authenticatedEmployeeId);
+
     const activeBarbers = employees.filter(
-      e => e.branchId === selectedBranchId && e.role === 'barber' && e.active
+      e =>
+        e.branchId === selectedBranchId &&
+        e.role === 'barber' &&
+        e.active &&
+        (!isBarberScope || e.id === authenticatedEmployeeId)
     );
 
     const activeApts = appointments.filter(
-      a => a.branchId === selectedBranchId && a.date === currentDate && a.status !== 'cancelled'
+      a =>
+        a.branchId === selectedBranchId &&
+        a.date === currentDate &&
+        a.status !== 'cancelled' &&
+        (!isBarberScope || a.employeeId === authenticatedEmployeeId)
     );
 
     const selectedApt = appointments.find(a => a.id === selectedAptId);
@@ -227,14 +262,20 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
     const selectedAptService = selectedApt ? services.find(s => s.id === selectedApt.serviceId) : null;
     const selectedAptBarber = selectedApt ? employees.find(e => e.id === selectedApt.employeeId) : null;
 
-    const waitingItems = queueItems.filter(q => q.status === 'waiting');
-    const servingItems = queueItems.filter(q => q.status === 'serving');
+    const waitingItems = queueItems.filter(
+      q =>
+        q.status === 'waiting' &&
+        (!isBarberScope || !q.employeeId || q.employeeId === authenticatedEmployeeId)
+    );
+    const servingItems = queueItems.filter(
+      q => q.status === 'serving' && (!isBarberScope || q.employeeId === authenticatedEmployeeId)
+    );
 
     return (
       <div className="space-y-6 animate-fadeIn">
         {/* HEADER CONTROLES */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white dark:bg-[#0D1A2D] border border-slate-200 dark:border-[#1E3354] p-4 rounded-xl shadow-sm">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <button
               onClick={this.handlePrevDay}
               className="p-1.5 bg-slate-50 dark:bg-[#12233B] hover:bg-slate-100 dark:hover:bg-[#182E4D] rounded text-slate-600 dark:text-slate-300 hover:text-navy-800 dark:hover:text-white border border-slate-200 dark:border-[#243D63] transition-all cursor-pointer"
@@ -244,7 +285,9 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
             </button>
             <div className="text-left">
               <span className="text-[10px] text-navy-700 dark:text-navy-300 font-extrabold block uppercase tracking-wider">
-                Fecha de Agenda
+                {isBarberScope
+                  ? `Mi Agenda · ${authenticatedDisplayName || 'Barbero'}`
+                  : 'Fecha de Agenda'}
               </span>
               <span className="text-sm font-black text-slate-900 dark:text-white block">
                 {DateTimeHelper.formatLegible(currentDate)}
@@ -275,7 +318,7 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
                   return;
                 }
                 this.setState({
-                  walkInEmployeeId: '',
+                  walkInEmployeeId: isBarberScope && authenticatedEmployeeId ? authenticatedEmployeeId : '',
                   walkInServiceId: services[0]?.id || '',
                   walkInPriority: 'normal',
                   showAddWalkInModal: true,
@@ -672,7 +715,14 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
                       <a
                         href={WhatsAppUrlBuilder.buildApiUrl(
                           selectedAptClient.phone,
-                          `¡Hola, ${selectedAptClient.fullName}! Te saludamos de Barbería Josué 🇧🇴\n\nConfirmamos tu cita agendada:\n✂️ *Servicio:* ${selectedAptService?.name}\n💈 *Barbero:* ${selectedAptBarber?.fullName}\n📅 *Fecha:* ${DateTimeHelper.formatLegible(selectedApt.date)}\n⏰ *Hora:* ${selectedApt.startTime} a ${selectedApt.endTime}\n\n📍 *Sucursal:* Sucursal Central (La Paz)\n🏠 *Dirección:* Av. 16 de Julio, El Prado, La Paz, Bolivia\n\n¡Gracias por tu preferencia! Te esperamos.`
+                          (() => {
+                            const { companyInfo, branches, selectedBranchId } = this.app;
+                            const aptBranch = branches.find(b => b.id === (selectedApt.branchId || selectedBranchId)) || branches[0];
+                            const branchName = companyInfo.branchName?.trim() || companyInfo.name || aptBranch?.name || 'Sucursal Principal';
+                            const branchAddress = companyInfo.address || aptBranch?.address || '';
+                            const brandName = companyInfo.name || 'Barbería "Josué"';
+                            return `¡Hola, ${selectedAptClient.fullName}! Te saludamos de ${brandName} 🇧🇴\n\nConfirmamos tu cita agendada:\n✂️ *Servicio:* ${selectedAptService?.name}\n💈 *Barbero:* ${selectedAptBarber?.fullName}\n📅 *Fecha:* ${DateTimeHelper.formatLegible(selectedApt.date)}\n⏰ *Hora:* ${selectedApt.startTime} a ${selectedApt.endTime}\n\n📍 *Sucursal:* ${branchName}\n🏠 *Dirección:* ${branchAddress}\n\n¡Gracias por tu preferencia! Te esperamos.`;
+                          })()
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -775,9 +825,10 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
                       Barbero
                     </label>
                     <select
-                      value={newAptEmployeeId}
+                      value={isBarberScope && authenticatedEmployeeId ? authenticatedEmployeeId : newAptEmployeeId}
+                      disabled={isBarberScope}
                       onChange={e => this.setState({ newAptEmployeeId: e.target.value })}
-                      className="w-full bg-white dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400"
+                      className="w-full bg-white dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400 disabled:opacity-80"
                     >
                       {activeBarbers.map(b => (
                         <option key={b.id} value={b.id}>
@@ -942,11 +993,12 @@ export class CalendarView extends BaseAppComponent<{}, CalendarViewState> {
                       Barbero Preferido
                     </label>
                     <select
-                      value={walkInEmployeeId}
+                      value={isBarberScope && authenticatedEmployeeId ? authenticatedEmployeeId : walkInEmployeeId}
+                      disabled={isBarberScope}
                       onChange={e => this.setState({ walkInEmployeeId: e.target.value })}
-                      className="w-full bg-white dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400"
+                      className="w-full bg-white dark:bg-[#12233B] border border-slate-200 dark:border-[#243D63] rounded-lg p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-navy-700 dark:focus:border-navy-400 disabled:opacity-80"
                     >
-                      <option value="">Cualquier barbero disponible</option>
+                      {!isBarberScope && <option value="">Cualquier barbero disponible</option>}
                       {activeBarbers.map(b => (
                         <option key={b.id} value={b.id}>
                           {b.fullName}

@@ -157,10 +157,10 @@ export class AdminLoginModal extends BaseAppComponent<AdminLoginModalProps, Admi
                     id="admin-login-title"
                     className="font-extrabold text-slate-900 dark:text-white text-base leading-tight"
                   >
-                    Acceso Administrador
+                    Acceso de Personal
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {companyInfo.name || 'Barbería "Josué"'} · Panel de Gestión
+                    {companyInfo.name || 'Barbería "Josué"'} · Administración y Barberos
                   </p>
                 </div>
               </div>
@@ -325,7 +325,7 @@ export class AdminLoginModal extends BaseAppComponent<AdminLoginModalProps, Admi
 
           <div className="px-6 py-3 bg-slate-50 dark:bg-[#0A1526] border-t border-slate-200 dark:border-[#1E3354] flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <Lock className="w-3.5 h-3.5 text-navy-700 dark:text-navy-300 shrink-0" />
-            <span>Área exclusiva para administración, caja, inventario y personal.</span>
+            <span>Área exclusiva para administración, caja y barberos autorizados.</span>
           </div>
         </form>
       </div>
